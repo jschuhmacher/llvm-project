@@ -944,6 +944,20 @@ bubbleUpPackOpThroughExpandShape(tensor::ExpandShapeOp expandOp,
     if (packedDims.front() != indices.back())
       return rewriter.notifyMatchFailure(
           packOp, "can only pack the inner-most expanded dimension");
+    // Packing after the expansion pads the packed dimension within every
+    // slice of the outer expanded dimensions, whereas packing before it pads
+    // only the end of the collapsed dimension. The two layouts agree only if
+    // the packed dimension is divisible by its tile.
+    if (indices.size() > 1) {
+      int64_t packedDim = packedDims.front();
+      int64_t tileSize =
+          packOp.getStaticTiles()[llvm::find(packInnerDims, packedDim) -
+                                  packInnerDims.begin()];
+      if (!isDimsDivisibleByTileSizes(
+              packedDim, packOp.getSourceType().getShape(), tileSize))
+        return rewriter.notifyMatchFailure(
+            packOp, "expanded dimension may not be divisible by its tile");
+    }
   }
 
   // Project pack.inner_dims_pos to positions before shape expansion.

@@ -1372,6 +1372,27 @@ func.func @no_bubble_up_pack_rank0_through_expand(%arg0: tensor<f32>) -> tensor<
 
 // -----
 
+// Padding the dynamic inner expanded dimension to a multiple of 8 within each
+// of the 3 outer slices differs from padding the collapsed dimension once, so
+// the pack stays below the expand_shape.
+func.func @no_bubble_up_pack_dynamic_expanded_padding_through_expand(%arg0: tensor<?x60xf32>, %dim: index) -> tensor<3x?x60x8xf32> {
+  %cst = arith.constant 3.000000e+00 : f32
+  %tiles = affine.apply affine_map<()[s0] -> (s0 ceildiv 8)>()[%dim]
+  %empty = tensor.empty(%tiles) : tensor<3x?x60x8xf32>
+  %expanded = tensor.expand_shape %arg0 [[0, 1], [2]] output_shape [3, %dim, 60] : tensor<?x60xf32> into tensor<3x?x60xf32>
+  %pack = linalg.pack %expanded padding_value(%cst : f32) inner_dims_pos = [1] inner_tiles = [8] into %empty : tensor<3x?x60xf32> -> tensor<3x?x60x8xf32>
+  return %pack : tensor<3x?x60x8xf32>
+}
+// CHECK-LABEL: func.func @no_bubble_up_pack_dynamic_expanded_padding_through_expand(
+// CHECK-SAME:      %[[ARG0:[a-zA-Z0-9]+]]
+// CHECK:         %[[EXPANDED:.+]] = tensor.expand_shape %[[ARG0]] {{\[}}[0, 1], [2]]
+// CHECK:         %[[PACK:.+]] = linalg.pack %[[EXPANDED]]
+// CHECK-SAME:      inner_dims_pos = [1] inner_tiles = [8]
+// CHECK-SAME:      : tensor<3x?x60xf32> -> tensor<3x?x60x8xf32>
+// CHECK:         return %[[PACK]] : tensor<3x?x60x8xf32>
+
+// -----
+
 func.func @push_down_unpack_through_expand(%5: tensor<?x32x8x8xf32>, %dim: index, %sz0: index) -> tensor<?x256x256xf32> {
   %6 = tensor.empty(%dim) : tensor<?x256xf32>
   %unpack = linalg.unpack %5 outer_dims_perm = [0, 1] inner_dims_pos = [0, 1] inner_tiles = [8, 8] into %6 : tensor<?x32x8x8xf32> -> tensor<?x256xf32>
