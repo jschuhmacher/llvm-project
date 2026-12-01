@@ -106,6 +106,33 @@ func.func @cast_away_contraction_leading_one_dim_under_mask(
 
 // -----
 
+// The dropped dimension is the last of the iteration space, so the mask must
+// drop its trailing unit dimension rather than its leading one.
+
+// CHECK-LABEL: func.func @cast_away_contraction_one_dim_under_mask_trailing_iteration_dim
+//  CHECK-SAME:   %[[LHS:.+]]: vector<8xf32>, %[[RHS:.+]]: vector<8x1xf32>, %[[ACC:.+]]: vector<1xf32>, %[[MASK:.+]]: vector<8x1xi1>
+//       CHECK:   %[[NEW_MASK:.+]] = vector.shape_cast %[[MASK]] : vector<8x1xi1> to vector<8xi1>
+//       CHECK:   vector.mask %[[NEW_MASK]] {
+//  CHECK-SAME:     vector.contract
+//  CHECK-SAME:     iterator_types = ["reduction"]
+//  CHECK-SAME:   } : vector<8xi1> -> f32
+
+func.func @cast_away_contraction_one_dim_under_mask_trailing_iteration_dim(
+  %lhs: vector<8xf32>, %rhs: vector<8x1xf32>, %acc: vector<1xf32>,
+  %mask: vector<8x1xi1>) -> vector<1xf32> {
+  %0 = vector.mask %mask {
+    vector.contract {indexing_maps = [affine_map<(k, j) -> (k)>,
+                                      affine_map<(k, j) -> (k, j)>,
+                                      affine_map<(k, j) -> (j)>],
+                     iterator_types = ["reduction", "parallel"],
+                     kind = #vector.kind<add>}
+      %lhs, %rhs, %acc : vector<8xf32>, vector<8x1xf32> into vector<1xf32>
+  } : vector<8x1xi1> -> vector<1xf32>
+  return %0 : vector<1xf32>
+}
+
+// -----
+
 // CHECK-DAG: #[[$map0:.*]] = affine_map<(d0, d1) -> (d1)>
 // CHECK-DAG: #[[$map1:.*]] = affine_map<(d0, d1) -> (d1, d0)>
 // CHECK-DAG: #[[$map2:.*]] = affine_map<(d0, d1) -> (d0)>

@@ -519,10 +519,17 @@ mlir::vector::castAwayContractionLeadingOneDim(vector::ContractionOp contractOp,
       contractOp.getFastmath());
 
   if (maskingOp) {
+    // The mask spans the iteration space, so it loses the dropped iteration
+    // dimension, which need not be its leading one.
+    auto maskType = cast<VectorType>(maskingOp.getMask().getType());
+    SmallVector<int64_t> newMaskShape(maskType.getShape());
+    SmallVector<bool> newMaskScalableDims(maskType.getScalableDims());
+    newMaskShape.erase(newMaskShape.begin() + dimToDrop);
+    newMaskScalableDims.erase(newMaskScalableDims.begin() + dimToDrop);
     auto newMask = rewriter.createOrFold<ShapeCastOp>(
         loc,
-        trimLeadingUnitDims(cast<VectorType>(maskingOp.getMask().getType()),
-                            /*trimOnlyOneDim=*/true, /*allowRank0=*/true),
+        VectorType::get(newMaskShape, maskType.getElementType(),
+                        newMaskScalableDims),
         maskingOp.getMask());
 
     newOp = mlir::vector::maskOperation(rewriter, newOp, newMask);
